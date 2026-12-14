@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700">
+  <rect id="bg" x="0" y="0" width="1200" height="700" fill="#ffffff"/>
+  <text id="title" x="60" y="70" font-family="Times New Roman" font-size="27" font-weight="bold" fill="#111111">Tumour microenvironment signalling</text>
+  <text id="sub" x="60" y="105" font-family="Georgia" font-size="17" fill="#555555">Patient cohort, 12 weeks</text>
+  <g id="flow">
+    <rect id="node-1" x="80" y="220" width="220" height="130" rx="6" fill="#dbeafe" stroke="#1f77b4" stroke-width="2.5"/>
+    <rect id="node-2" x="390" y="220" width="220" height="130" rx="6" fill="#ffedd5" stroke="#ff7f0e" stroke-width="0.8"/>
+    <rect id="node-3" x="700" y="220" width="220" height="130" rx="6" fill="#dcfce7" stroke="#2ca02c" stroke-width="2.5"/>
+    <rect id="node-4" x="1010" y="220" width="120" height="130" rx="6" fill="#f3f4f6" stroke="#7f7f7f" stroke-width="0.8"/>
+    <line id="edge-1" x1="300" y1="285" x2="390" y2="285" stroke="#333333" stroke-width="1.6"/>
+    <line id="edge-2" x1="610" y1="285" x2="700" y2="285" stroke="#333333" stroke-width="1.6"/>
+    <line id="edge-3" x1="920" y1="285" x2="1010" y2="285" stroke="#333333" stroke-width="1.6"/>
+    <text id="label-1" x="190" y="275" font-family="Times New Roman" font-size="13" text-anchor="middle" fill="#222222">T cell</text>
+    <text id="label-2" x="500" y="275" font-family="Georgia" font-size="13" text-anchor="middle" fill="#222222">Macrophage</text>
+    <text id="label-3" x="810" y="275" font-family="Times New Roman" font-size="13" text-anchor="middle" fill="#222222">Fibroblast</text>
+    <text id="label-4" x="1070" y="275" font-family="Georgia" font-size="13" text-anchor="middle" fill="#222222">ECM</text>
+    <text id="note-1" x="190" y="315" font-family="Times New Roman" font-size="11" text-anchor="middle" fill="#666666">CD8+</text>
+    <text id="note-2" x="500" y="315" font-family="Georgia" font-size="11" text-anchor="middle" fill="#666666">M2-like</text>
+    <text id="note-3" x="810" y="315" font-family="Times New Roman" font-size="11" text-anchor="middle" fill="#666666">CAF</text>
+  </g>
+  <text id="footer" x="60" y="650" font-family="Georgia" font-size="12" fill="#777777">Source: cohort A, week 12.</text>
+</svg>
