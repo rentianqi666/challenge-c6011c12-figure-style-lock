@@ -10,8 +10,8 @@
       "title": "Tumour cell to T cell axis",
       "nodes": [
         {"id": "n1", "label": "Tumour cell", "symbol": "sym-cell", "role": "primary", "sublabel": "MHC-I low"},
-        {"id": "n2", "label": "Cytokine release", "symbol": "sym-molecule", "role": "secondary", "sublabel": "IL-6, TGF-beta"},
-        {"id": "n3", "label": "T cell", "symbol": "sym-cell-cluster", "role": "success", "sublabel": "CD8+ exhausted"}
+        {"id": "n2", "label": "Cytokine release", "asset": "cytokine", "role": "secondary", "sublabel": "IL-6, TGF-beta"},
+        {"id": "n3", "label": "T cell", "asset": "T cell", "role": "success", "sublabel": "CD8+ exhausted"}
       ],
       "edges": [
         {"from": "n1", "to": "n2", "label": "secrete"},

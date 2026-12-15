@@ -30,7 +30,8 @@
                 "id": {"type": "string"},
                 "label": {"type": "string"},
                 "sublabel": {"type": "string"},
-                "symbol": {"type": "string", "description": "An id from symbols/index.json."},
+                "asset": {"type": "string", "description": "Name or asset_id of a case-provided asset; wins over symbol."},
+                "symbol": {"type": "string", "description": "An id from symbols/index.json (or case-asset-<id>)."},
                 "role": {"type": "string", "enum": ["primary", "secondary", "accent", "success", "info", "neutral"]},
                 "x": {"type": "number", "description": "Canvas x of the node centre; enables manual layout."},
                 "y": {"type": "number"}
@@ -64,6 +65,7 @@
         "properties": {
           "label": {"type": "string"},
           "role": {"type": "string"},
+          "asset": {"type": "string"},
           "symbol": {"type": "string"}
         }
       }

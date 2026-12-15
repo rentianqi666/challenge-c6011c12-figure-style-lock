@@ -91,3 +91,41 @@ Every script is deterministic: no clock, no randomness, no locale-dependent
 formatting. If output differs, something read the environment — usually a temp
 path in a report, or `PGSTYLE_*` variables. Diff the two runs' `checks.json`
 fingerprints first; they localise the divergence to a figure.
+
+## A case asset shows up as `declared-unused`
+
+The asset was registered but no figure references it. In a spec node put
+`"asset": "<asset name or asset_id>"`, or give the node exactly the asset's
+name as its label (the builder matches labels to asset names). A legend item
+can use `"asset"` the same way. Do not put the asset path into the map by
+hand: the map is read back from the finished SVG.
+
+## `contract_fields_missing` / `contract_type_mismatch`
+
+`contract.py` reads `required_fields`, `fields`, `required`, `properties` and
+`items`, and resolves dotted paths (`figures[].svg`). A field that exists but
+is `null` counts as missing. Fill the field from the artefacts, or leave it
+null and accept `partial` — never invent a value. `contract_report` in
+`result.json` lists the required paths, what is missing, type errors, unsafe
+paths and missing artefacts.
+
+## The figures look fine but `status` is `partial`
+
+That is the intended signal. `success` needs all of: every figure has an SVG
+and a PNG, `check_outputs.py` exits 0, `contract_report.missing` is empty, and
+`unresolved` is empty. Read `checks.json` — it names the file and the rule.
+
+## `content_not_preserved` after a restyle
+
+The audit compares texts, ids, every geometry attribute, text positions and the
+root layout. A difference means the source had something the style pass cannot
+carry (a `<foreignObject>`, a `pattern` fill, an element that was rewritten by
+another tool in between). Look at `work/reports/<figure>.restyle.json` for the
+component that changed; do not "fix" it by editing the output SVG.
+
+## A gradient or pattern was not flattened to a flat colour
+
+By design. Effects may encode data (a heat map is the obvious case), so they
+are preserved and listed under `manual_review_required`. Only if a case
+explicitly asks for decorative gradients to be flattened, set
+`effects.flatten_gradients = true` in the resolved tokens.

@@ -36,6 +36,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import assets  # noqa: E402
 import pgstyle  # noqa: E402
 
 
@@ -69,7 +70,7 @@ def symbol_defs(symbols_svg: Path, wanted: set[str]) -> str:
     return "\n".join(out)
 
 
-def build(spec: dict, tokens: dict, symbols_svg: Path) -> tuple[str, dict]:
+def build(spec: dict, tokens: dict, symbols_svg: Path, assets_registry: dict | None = None) -> tuple[str, dict]:
     canvas = tokens["canvas"]
     width = float(spec.get("width") or canvas["width"])
     height = float(spec.get("height") or canvas["height"])
@@ -95,14 +96,41 @@ def build(spec: dict, tokens: dict, symbols_svg: Path) -> tuple[str, dict]:
         )
 
     used_symbols: set[str] = set()
+    used_assets: dict = {}
+
+    def resolve_symbol(node) -> tuple[str | None, dict | None]:
+        """A node resolves to a case asset first, then to its own symbol, then
+        to a library symbol matched by its label. Case assets win because the
+        task asks for the given assets to be used."""
+        for candidate in (node.get("asset"), node.get("asset_id"), node.get("asset_name")):
+            if candidate and assets_registry:
+                record = assets.find_asset(assets_registry, candidate)
+                if record and record.get("status") == "ready":
+                    return record["symbol_id"], record
+        if node.get("symbol"):
+            return node["symbol"], None
+        if assets_registry:
+            record = assets.find_asset(assets_registry, node.get("label", ""))
+            if record and record.get("status") == "ready":
+                return record["symbol_id"], record
+        return None, None
+
     panels = spec.get("panels") or [{"id": "A", "nodes": [], "edges": []}]
     for panel in panels:
         for node in panel.get("nodes", []):
-            if node.get("symbol"):
-                used_symbols.add(node["symbol"])
+            symbol, record = resolve_symbol(node)
+            node["_resolved_symbol"] = symbol
+            if symbol:
+                used_symbols.add(symbol)
+            if record is not None:
+                used_assets[symbol] = record
     for item in spec.get("legend", []):
-        if item.get("symbol"):
-            used_symbols.add(item["symbol"])
+        symbol, record = resolve_symbol(item)
+        item["_resolved_symbol"] = symbol
+        if symbol:
+            used_symbols.add(symbol)
+        if record is not None:
+            used_assets[symbol] = record
 
     body: list[str] = []
     cursor_y = margin
@@ -164,11 +192,12 @@ def build(spec: dict, tokens: dict, symbols_svg: Path) -> tuple[str, dict]:
                 % (cx - box_width / 2, cy - box_height / 2, box_width, box_height, radius,
                    pgstyle.tint(tokens, role if role in palette else "primary"), accent, widths["regular"])
             )
-            symbol = node.get("symbol")
+            symbol = node.get("_resolved_symbol")
             if symbol:
                 body.append(
-                    '<use href="#%s" x="%.2f" y="%.2f" width="%g" height="%g" color="%s"/>'
-                    % (symbol, cx - icon / 2, cy - box_height / 2 + 14, icon, icon, accent)
+                    '<use id="use-%s-%s" data-symbol="%s" href="#%s" x="%.2f" y="%.2f" width="%g" height="%g" color="%s"/>'
+                    % (pgstyle.escape_text(symbol), pgstyle.escape_text(node.get("id", column)), pgstyle.escape_text(symbol),
+                       symbol, cx - icon / 2, cy - box_height / 2 + 14, icon, icon, accent)
                 )
             label_lines = wrap_text(node.get("label", ""), 18)
             label_top = cy - box_height / 2 + icon + 18 + sizes["label"]
@@ -213,8 +242,13 @@ def build(spec: dict, tokens: dict, symbols_svg: Path) -> tuple[str, dict]:
         for item in legend:
             role = item.get("role") or "neutral"
             color = palette.get(role, palette["neutral"])
-            if item.get("symbol"):
-                body.append('<use href="#%s" x="%.2f" y="%.2f" width="26" height="26" color="%s"/>' % (item["symbol"], cursor, legend_top - 20, color))
+            legend_symbol = item.get("_resolved_symbol")
+            if legend_symbol:
+                body.append(
+                    '<use id="use-%s-legend-%d" data-symbol="%s" href="#%s" x="%.2f" y="%.2f" width="26" height="26" color="%s"/>'
+                    % (pgstyle.escape_text(legend_symbol), len(body), pgstyle.escape_text(legend_symbol),
+                       legend_symbol, cursor, legend_top - 20, color)
+                )
             body.append(txt(cursor + 34, legend_top - 1, item.get("label", ""), sizes["label"], palette["ink"]))
             cursor += 34 + max(90.0, len(str(item.get("label", ""))) * sizes["label"] * 0.62) + 28
 
@@ -233,6 +267,8 @@ def build(spec: dict, tokens: dict, symbols_svg: Path) -> tuple[str, dict]:
         )
         body.append(txt(bar_left + float(scale_bar.get("length", 120)), bar_y - 8, scale_bar.get("label", ""), sizes["caption"], palette["ink"], 400, "end"))
 
+    library_defs = symbol_defs(symbols_svg, {symbol for symbol in used_symbols if symbol.startswith("sym-")})
+    asset_defs = assets.defs_for(used_assets.values())
     svg = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
@@ -242,7 +278,7 @@ def build(spec: dict, tokens: dict, symbols_svg: Path) -> tuple[str, dict]:
     ) % (
         width, height, width, height,
         pgstyle.escape_text(spec.get("title") or spec.get("figure_id", "figure")),
-        symbol_defs(symbols_svg, used_symbols),
+        "\n".join(item for item in (library_defs, asset_defs) if item),
         "\n".join(body),
     )
     # Run the builder's own output through the same style pass the restyler
@@ -259,6 +295,28 @@ def build(spec: dict, tokens: dict, symbols_svg: Path) -> tuple[str, dict]:
         ],
         "node_count": sum(len(panel.get("nodes", [])) for panel in panels),
         "symbols": sorted(used_symbols),
+        "assets": [
+            {
+                "symbol_id": symbol,
+                "asset_id": record.get("asset_id"),
+                "name": record.get("name"),
+                "kind": record.get("kind"),
+                "source_path": record.get("source_path"),
+                "sha256": record.get("sha256"),
+                "status": record.get("status"),
+            }
+            for symbol, record in sorted(used_assets.items())
+        ],
+        "nodes": [
+            {
+                "node_id": node.get("id"),
+                "label": node.get("label"),
+                "symbol": node.get("_resolved_symbol"),
+                "role": node.get("role"),
+            }
+            for panel in panels
+            for node in panel.get("nodes", [])
+        ],
         "source": "built",
     }
     return svg, manifest
@@ -270,13 +328,15 @@ def main(argv=None) -> int:
     parser.add_argument("--out", required=True, help="output SVG path")
     parser.add_argument("--tokens", default=None)
     parser.add_argument("--symbols", default=None)
+    parser.add_argument("--assets", default=None, help="assets registry JSON (asset_id -> record)")
     parser.add_argument("--manifest", default=None, help="write a layout manifest JSON")
     args = parser.parse_args(argv)
 
     tokens = pgstyle.load_tokens(args.tokens)
     symbols = Path(args.symbols) if args.symbols else Path(__file__).resolve().parent.parent / "symbols" / "symbols.svg"
     spec = json.loads(Path(args.spec).read_text(encoding="utf-8-sig"))
-    svg, manifest = build(spec, tokens, symbols)
+    registry = json.loads(Path(args.assets).read_text(encoding="utf-8-sig")) if args.assets else None
+    svg, manifest = build(spec, tokens, symbols, registry)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(svg, encoding="utf-8")
     if args.manifest:

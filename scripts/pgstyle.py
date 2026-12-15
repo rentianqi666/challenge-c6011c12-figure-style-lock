@@ -384,7 +384,21 @@ def restyle_svg(text: str, tokens: dict, *, keep_geometry: bool = True) -> tuple
         "root": None,
     }
 
-    report["gradient_rewrites"] = _rewrite_gradient_fills(root, tokens)
+    # Gradients / patterns / filters can carry data meaning (a heat map is the
+    # obvious case). Flattening them to one colour would change the science, so
+    # by default they are preserved as they are and only recorded. A case that
+    # explicitly wants the decorative gradients flattened can set
+    # effects.flatten_gradients = true in the tokens.
+    flatten_gradients = bool(tokens.get("effects", {}).get("flatten_gradients", False))
+    report["gradient_rewrites"] = _rewrite_gradient_fills(root, tokens) if flatten_gradients else []
+    report["effects_preserved"] = sorted(
+        {
+            _tag(element)
+            for element in iter_elements(root)
+            if _tag(element)
+            in ("linearGradient", "radialGradient", "pattern", "filter", "mask", "clipPath", "foreignObject", "image")
+        }
+    )
 
     # Symbol definitions live in <defs> and carry their own 1.6px icon-grid
     # stroke; snapping them to the figure's stroke ladder would silently break
