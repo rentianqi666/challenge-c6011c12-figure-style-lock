@@ -65,7 +65,7 @@ def find_tokens(explicit: str | None = None) -> Path:
 
 
 def load_tokens(path: str | None = None) -> dict:
-    with open(find_tokens(path), "r", encoding="utf-8") as handle:
+    with open(find_tokens(path), "r", encoding="utf-8-sig") as handle:
         tokens = json.load(handle)
     tokens.setdefault("_source", str(find_tokens(path)))
     return tokens
@@ -311,8 +311,15 @@ def font_size_plan(root, tokens: dict) -> dict:
         return {}
     label_size = float(tokens["typography"]["sizes"]["label"])
     allowed = [float(v) for v in tokens["typography"]["sizes"].values()]
+    distinct = {round(value, 2) for value in sizes}
+    ladder = {round(value, 2) for value in allowed}
+    if distinct <= ladder:
+        # Already on the token ladder: keep the author's hierarchy untouched.
+        # Without this, re-running the restyler on its own output keeps shifting
+        # sizes (the anchor is the median, which moves after the first pass).
+        return {size: size for size in distinct}
     plan = {}
-    for size in {round(value, 2) for value in sizes}:
+    for size in distinct:
         plan[size] = _snap(size * (label_size / anchor), allowed)
     return plan
 
@@ -379,7 +386,18 @@ def restyle_svg(text: str, tokens: dict, *, keep_geometry: bool = True) -> tuple
 
     report["gradient_rewrites"] = _rewrite_gradient_fills(root, tokens)
 
+    # Symbol definitions live in <defs> and carry their own 1.6px icon-grid
+    # stroke; snapping them to the figure's stroke ladder would silently break
+    # the icon grid and make two runs disagree. Skip the whole subtree.
+    inside_defs = set()
     for element in iter_elements(root):
+        if _tag(element) == "defs":
+            for descendant in element.iter():
+                inside_defs.add(id(descendant))
+
+    for element in iter_elements(root):
+        if id(element) in inside_defs:
+            continue
         name = _tag(element)
         if name in ("linearGradient", "radialGradient", "pattern", "filter", "mask"):
             continue

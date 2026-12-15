@@ -22,12 +22,12 @@
     {
       "id": "sym-protein",
       "label": "protein",
-      "keywords": ["protein", "蛋白", "蛋白质", "enzyme", "酶", "peptide", "多肽", "antibody", "抗体"]
+      "keywords": ["protein", "蛋白", "蛋白质", "enzyme", "酶", "peptide", "多肽"]
     },
     {
       "id": "sym-molecule",
       "label": "molecule",
-      "keywords": ["molecule", "分子", "compound", "化合物", "drug", "药物", "metabolite", "代谢物", "ligand", "配体", "cytokine", "细胞因子", "chemokine", "趋化因子", "small molecule", "小分子"]
+      "keywords": ["molecule", "分子", "compound", "化合物", "metabolite", "代谢物", "ligand", "配体", "cytokine", "细胞因子", "chemokine", "趋化因子", "small molecule", "小分子"]
     },
     {
       "id": "sym-flask",
@@ -117,7 +117,87 @@
     {
       "id": "sym-book",
       "label": "literature / data source",
-      "keywords": ["literature", "文献", "database", "数据库", "dataset", "数据集", "source", "来源", "publication", "论文"]
+      "keywords": ["literature", "文献", "source", "来源", "publication", "论文"]
+    },
+    {
+      "id": "sym-mouse",
+      "label": "mouse / animal model",
+      "keywords": ["mouse", "小鼠", "mice", "rodent", "啮齿", "rat", "大鼠", "animal model", "动物模型", "in vivo", "体内实验"]
+    },
+    {
+      "id": "sym-brain",
+      "label": "brain",
+      "keywords": ["brain", "脑", "cortex", "皮层", "hippocampus", "海马", "cns", "中枢神经", "cerebrum", "神经组织"]
+    },
+    {
+      "id": "sym-heart",
+      "label": "heart",
+      "keywords": ["heart", "心脏", "cardiac", "心肌", "cardiovascular", "心血管", "myocardium"]
+    },
+    {
+      "id": "sym-lung",
+      "label": "lung",
+      "keywords": ["lung", "肺", "pulmonary", "呼吸系统", "airway", "气道", "alveolar", "肺泡"]
+    },
+    {
+      "id": "sym-vessel",
+      "label": "blood vessel",
+      "keywords": ["vessel", "血管", "vasculature", "vascular", "endothelial", "内皮", "circulation", "循环", "blood vessel"]
+    },
+    {
+      "id": "sym-syringe",
+      "label": "injection / vaccine",
+      "keywords": ["syringe", "注射", "injection", "vaccine", "疫苗", "vaccination", "接种", "drug delivery", "给药"]
+    },
+    {
+      "id": "sym-pill",
+      "label": "drug / tablet",
+      "keywords": ["pill", "tablet", "胶囊", "capsule", "medicine", "medication", "用药", "drug treatment", "药物治疗", "drug", "药物"]
+    },
+    {
+      "id": "sym-antibody",
+      "label": "antibody",
+      "keywords": ["antibody", "抗体", "immunoglobulin", "igg", "igm", "serology", "血清学", "elisa", "免疫检测"]
+    },
+    {
+      "id": "sym-receptor",
+      "label": "receptor / membrane",
+      "keywords": ["receptor", "受体", "gpcr", "ion channel", "离子通道", "membrane protein", "膜蛋白", "ligand binding", "配体结合"]
+    },
+    {
+      "id": "sym-network",
+      "label": "interaction network",
+      "keywords": ["network", "网络", "interaction", "相互作用", "ppi", "protein interaction", "调控网络", "regulatory network", "connectome", "图网络"]
+    },
+    {
+      "id": "sym-linechart",
+      "label": "line chart / time course",
+      "keywords": ["line chart", "折线", "time course", "时间序列", "trend", "趋势", "growth curve", "生长曲线", "trajectory", "轨迹"]
+    },
+    {
+      "id": "sym-boxplot",
+      "label": "box plot",
+      "keywords": ["box plot", "boxplot", "箱线", "violin", "小提琴图", "quartile", "四分位"]
+    },
+    {
+      "id": "sym-heatmap",
+      "label": "heatmap / matrix",
+      "keywords": ["heatmap", "热图", "expression matrix", "表达矩阵", "matrix", "矩阵", "spectrum", "谱图"]
+    },
+    {
+      "id": "sym-clock",
+      "label": "time point",
+      "keywords": ["time point", "时间点", "hour", "小时", "day", "天", "duration", "时长", "timeline", "时间线", "week", "周"]
+    },
+    {
+      "id": "sym-database",
+      "label": "database / registry",
+      "keywords": ["database", "数据库", "biobank", "生物样本库", "registry", "登记", "gwas", "cohort data", "队列数据"]
+    },
+    {
+      "id": "sym-computer",
+      "label": "analysis / model",
+      "keywords": ["computer", "计算机", "bioinformatics", "生物信息", "in silico", "计算模拟", "algorithm", "算法", "analysis", "数据分析"]
     }
   ]
 }

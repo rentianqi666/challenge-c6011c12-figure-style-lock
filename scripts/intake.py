@@ -110,7 +110,7 @@ def main(argv=None) -> int:
     case = {}
     if case_path and case_path.is_file():
         try:
-            case = json.loads(case_path.read_text(encoding="utf-8"))
+            case = json.loads(case_path.read_text(encoding="utf-8-sig"))
         except Exception as error:
             case = {"_unparsed": str(error)}
 

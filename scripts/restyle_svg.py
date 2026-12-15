@@ -51,7 +51,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     tokens = pgstyle.load_tokens(args.tokens)
-    source = Path(args.input).read_text(encoding="utf-8")
+    source = Path(args.input).read_text(encoding="utf-8-sig")
     before = content_signature(source)
     restyled, report = pgstyle.restyle_svg(source, tokens)
     after = content_signature(restyled)

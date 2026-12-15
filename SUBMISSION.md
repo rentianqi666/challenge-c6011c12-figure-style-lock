@@ -1,7 +1,7 @@
 # SUBMISSION · 科研绘图：系列图的素材与风格统一（challenge-c6011c12）
 
 提交包是一个可被 Agent 调用的 Skill：`SKILL.md` 入口 + 一份视觉令牌 + 一套 24px 图标库 +
-八个纯标准库脚本 + 规则文档 + 自造验证样例。平台会把 Skill 挂到 `/skills/weekly-skill`，
+九个纯标准库脚本 + 规则文档 + 自造验证样例。平台会把 Skill 挂到 `/skills/weekly-skill`，
 在官方测试案例上用 `/input/case.json` 与 `task.md` 驱动。本包**不含**任何官方案例的预制答案或
 伪造的运行记录；包内只有文本文件（SVG/JSON/MD/PY），没有任何图片二进制。
 
@@ -45,7 +45,7 @@
 | --- | --- |
 | `SKILL.md` | 入口：什么时候用、硬规则、十步流程、位图与复用策略、已知限制 |
 | `style/tokens.json` | **唯一的视觉真源**：画布/调色板角色与别名/字号阶梯/线宽/圆角/图标网格 |
-| `symbols/symbols.svg` | 24×24 网格、1.6px 线宽、圆头圆角的线性图标库（23 个），颜色取 `currentColor` |
+| `symbols/symbols.svg` | 24×24 网格、1.6px 线宽、圆头圆角的线性图标库（39 个），颜色取 `currentColor` |
 | `symbols/index.json` | 中英文关键词 → 图标，未知对象落到 `sym-sample` 且必须自带标签 |
 | `scripts/pgstyle.py` | 令牌加载、颜色→角色解析（色相/亮度）、SVG 重着色、风格指纹 |
 | `scripts/restyle_svg.py` | 既有 SVG 的**保几何**重绘：只改 paint / type / stroke |
@@ -55,6 +55,7 @@
 | `scripts/check_outputs.py` | 契约 + 风格 + 完整性三类检查，逐条给出违规文件名与规则码 |
 | `scripts/emit_result.py` | 组装 `result.json`：契约字段、缺失即 `null`、不猜 |
 | `scripts/pipeline.py` | 一条命令串起 intake → restyle/build → render → map/style → result → check |
+| `scripts/finalize.py` | 收尾闸：对输出目录里**所有** SVG（含手写图）再跑一遍风格锁、补 PNG、补齐 `result.json` 图目；幂等 |
 | `docs/` | 工作流与决策点、一致性规则、陌生 case 的解析方法、实战故障排查 |
 | `prompts/image-model.md` | 什么时候才该调用生图模型，以及带令牌值的提示词模板 |
 
@@ -112,6 +113,21 @@
 把输入资源路径误当产物（`artifacts_missing`）。
 这些都被修在脚本或令牌里，而不是把检查放宽到"永远通过"。
 
+**验证 5 · 收尾闸 `finalize.py`（新增）**
+- 手写 SVG（Times/Georgia、`#d62728`、2.6px 线宽、26/14/10 字号）跑 `finalize.py`：
+  `content_preserved = true`，颜色归到 `secondary`/`secondary-tint`、字体统一、字号落到
+  34/18/14 阶梯、线宽落到 1/3，并自动生成同名 PNG 与 `result.json` 图目；
+- 对 `pipeline.py` 的产物再跑 `finalize.py`：0 个文件发生变化（幂等）；
+  图标 `<defs>` 内的 1.6px 网格线宽保持不变（重着色跳过 `<defs>` 子树）。
+
+**验证 6 · 输入容错与素材匹配（新增）**
+- 带 UTF-8 BOM 的 `case.json` / spec：全部读取路径改用 `utf-8-sig` 后通过（此前会
+  `Unexpected UTF-8 BOM` 直接失败）；
+- 图标库 23 → 39 个，新增小鼠/脑/心/肺/血管/注射器/药丸/抗体/受体/网络/折线图/箱线图/
+  热图/时钟/数据库/计算机，并补齐中英文关键词；实测 `抗体→sym-antibody`、`数据库→sym-database`、
+  `药物→sym-pill`、`小鼠→sym-mouse`、`热图→sym-heatmap` 等 16 个查询全部命中，
+  `unknown thing → sym-sample`（默认兜底）保持不变；39 个 symbol 定义与索引条数一致。
+
 **仍会失败或有限制的情况（如实列出）**
 
 1. **未在官方案例上验证**：本题 4 个案例输入打包在 Wenyon 数据集
@@ -127,3 +143,4 @@
    定量图表应保留原图几何再 restyle，而不是用它重画。
 5. **字号归一以中位数为锚**：极端版式（例如一张图里没有正文字号，只有标题与脚注）可能锚错，
    此时在 `work/specs/*.json` 显式指定字号或在 restyle 后手工修正并记录。
+   若一张图的字号已全部在令牌阶梯内，重着色会保持其原层级不动（也保证了幂等）。

@@ -41,7 +41,7 @@ def safe_name(value: str) -> str:
 
 def load_json(path: Path, default=None):
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8-sig"))
     except Exception:
         return default
 
@@ -128,7 +128,7 @@ def main(argv=None) -> int:
         record = {"figure_id": figure_id, "source": None, "svg": None, "png": None, "path": None}
 
         if source_svg is not None:
-            source_text = source_svg.read_text(encoding="utf-8", errors="replace")
+            source_text = source_svg.read_text(encoding="utf-8-sig", errors="replace")
             restyled, report = pgstyle.restyle_svg(source_text, tokens)
             target = target_for(figure_id, name)
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -186,7 +186,7 @@ def main(argv=None) -> int:
     for record in figures:
         if not record.get("path"):
             continue
-        text = Path(record["path"]).read_text(encoding="utf-8", errors="replace")
+        text = Path(record["path"]).read_text(encoding="utf-8-sig", errors="replace")
         for symbol in symbols_used(text):
             used.setdefault(symbol, []).append(record["figure_id"])
         for symbol, hex_value in use_re.findall(text):

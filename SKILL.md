@@ -10,10 +10,10 @@ already drawn, some to add or replace) plus assets and style notes, and asks for
 the series to look like one hand made it — while the original science stays
 untouched.
 
-The skill is a token file, a symbol library, and four scripts. Everything visual
-is a value in `style/tokens.json`; the scripts only apply those values. That is
-what makes the result repeatable and what lets the next figure join the series
-without a new design decision.
+The skill is a token file, a symbol library (39 icons), and a set of scripts.
+Everything visual is a value in `style/tokens.json`; the scripts only apply
+those values. That is what makes the result repeatable and what lets the next
+figure join the series without a new design decision.
 
 ## What you produce
 
@@ -83,7 +83,15 @@ That one command does steps 1-8 below. Read its output, then do step 9.
    only to correct an object's symbol or role, then re-run.
 8. **Emit `result.json`** with `case_id` and every contract field. A field you
    cannot fill stays `null` and is listed in `unresolved` — never invented.
-9. **Check, then fix, then re-check.**
+9. **Finalize, then check.** `finalize.py` restyles every SVG in the output
+   directory — including any figure you wrote by hand — renders a PNG next to
+   each, and makes `result.json` list every figure. It is idempotent, so run it
+   whenever you finish a figure and again before hand-in.
+   ```bash
+   python3 $SKILL/scripts/finalize.py --output /app/output --work /app/work \
+       --case /input/case.json
+   ```
+   Then the gate, and fix, and re-check:
    ```bash
    python3 $SKILL/scripts/check_outputs.py --output /app/output --case /input/case.json \
        --report /app/work/checks.json
@@ -140,6 +148,7 @@ style/tokens.json            the single source of visual truth
 symbols/symbols.svg          the 24px icon grid shared by every figure
 symbols/index.json           object keyword -> symbol
 scripts/pipeline.py          one command: intake -> restyle/build -> render -> result -> check
+scripts/finalize.py          restyle + PNG + result listing for every SVG in the output dir
 scripts/intake.py            unknown case.json -> brief.json
 scripts/restyle_svg.py       restyle an existing SVG without touching geometry
 scripts/build_figure.py      compose a new figure from a spec

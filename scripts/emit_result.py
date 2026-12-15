@@ -124,11 +124,11 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     tokens = pgstyle.load_tokens(args.tokens)
-    figures = json.loads(Path(args.figures).read_text(encoding="utf-8"))
-    checks = json.loads(Path(args.checks).read_text(encoding="utf-8")) if args.checks and Path(args.checks).is_file() else None
+    figures = json.loads(Path(args.figures).read_text(encoding="utf-8-sig"))
+    checks = json.loads(Path(args.checks).read_text(encoding="utf-8-sig")) if args.checks and Path(args.checks).is_file() else None
     contract = {}
     if args.contract and Path(args.contract).is_file():
-        case = json.loads(Path(args.contract).read_text(encoding="utf-8"))
+        case = json.loads(Path(args.contract).read_text(encoding="utf-8-sig"))
         for key in ("output_contract", "outputContract", "contract"):
             if isinstance(case.get(key), dict):
                 contract = case[key]

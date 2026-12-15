@@ -25,6 +25,19 @@ A `subprocess.run(..., text=True)` on a Chinese-locale Windows decodes child
 output as GBK. Always pass `encoding="utf-8", errors="replace"`. Done in
 `render_png.py`.
 
+## `Unexpected UTF-8 BOM` when reading case.json or a spec
+
+A Windows editor or PowerShell's `Set-Content -Encoding UTF8` writes a BOM, and
+plain `encoding="utf-8"` keeps it, so `json.loads` fails on the first character.
+Every reader in this skill uses `utf-8-sig`, which accepts the file with or
+without a BOM. If you add a new reader, use `utf-8-sig` too.
+
+## A hand-authored figure broke the series style
+
+Run `finalize.py` on the output directory. It restyles every SVG in place —
+palette roles, font family, font ladder, stroke widths — renders the PNG, and
+records the result in `result.json`; nothing needs to be rewritten by hand.
+
 ## The PNG looks wrong but the SVG is right
 
 Almost always the fallback rasteriser: gradients, filters, masks, clip paths,

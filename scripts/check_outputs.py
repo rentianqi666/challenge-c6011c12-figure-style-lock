@@ -30,7 +30,7 @@ import pgstyle  # noqa: E402
 
 def _load(path: Path):
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8-sig"))
     except Exception:
         return None
 
@@ -150,7 +150,7 @@ def main(argv=None) -> int:
     svgs = sorted(output.rglob("*.svg"))
     fingerprints = {}
     for svg in svgs:
-        text = svg.read_text(encoding="utf-8", errors="replace")
+        text = svg.read_text(encoding="utf-8-sig", errors="replace")
         try:
             print_fp = pgstyle.fingerprint(text, tokens)
         except Exception as error:  # malformed SVG is a hard failure

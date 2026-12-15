@@ -238,15 +238,17 @@ def build(spec: dict, tokens: dict, symbols_svg: Path) -> tuple[str, dict]:
         '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
         'width="%g" height="%g" viewBox="0 0 %g %g" role="img" aria-label="%s">\n'
         "<defs>\n%s\n</defs>\n"
-        '<rect x="0" y="0" width="%g" height="%g" fill="%s"/>\n'
         "%s\n</svg>\n"
     ) % (
         width, height, width, height,
         pgstyle.escape_text(spec.get("title") or spec.get("figure_id", "figure")),
         symbol_defs(symbols_svg, used_symbols),
-        width, height, palette[tokens["figure"]["background"]],
         "\n".join(body),
     )
+    # Run the builder's own output through the same style pass the restyler
+    # uses, so a built figure and a restyled figure are byte-identical in
+    # everything the lock controls, and finalize.py is a no-op on both.
+    svg, _ = pgstyle.restyle_svg(svg, tokens)
     manifest = {
         "figure_id": spec.get("figure_id"),
         "width": width,
@@ -273,7 +275,7 @@ def main(argv=None) -> int:
 
     tokens = pgstyle.load_tokens(args.tokens)
     symbols = Path(args.symbols) if args.symbols else Path(__file__).resolve().parent.parent / "symbols" / "symbols.svg"
-    spec = json.loads(Path(args.spec).read_text(encoding="utf-8"))
+    spec = json.loads(Path(args.spec).read_text(encoding="utf-8-sig"))
     svg, manifest = build(spec, tokens, symbols)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(svg, encoding="utf-8")

@@ -99,6 +99,15 @@ guessed, and `status` is never `success` while the list is non-empty.
 
 ## Step 7 - the gate
 
+Before the gate, run `finalize.py`. It applies the style pass to every `*.svg`
+in the output directory (hand-authored figures included), renders the PNG next
+to each, and adds missing figures to `result.json`. It is idempotent: on output
+the pipeline already produced it changes nothing.
+
+```bash
+python3 scripts/finalize.py --output /app/output --work /app/work --case /input/case.json
+```
+
 ```bash
 python3 scripts/check_outputs.py --output /app/output --case /input/case.json \
     --report /app/work/checks.json

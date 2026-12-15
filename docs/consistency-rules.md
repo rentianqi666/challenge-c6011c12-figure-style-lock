@@ -48,6 +48,9 @@ body text in almost every figure.
 - Widths only 1 / 2 / 3 (`stroke.widths`).
 - Icons keep their own 1.6 grid stroke; it is checked separately and never
   compared between figures, because a figure without icons cannot have it.
+- Symbol definitions inside `<defs>` are skipped by the style pass: the icon
+  grid is a separate system from the figure's stroke ladder, and snapping a
+  symbol's 1.6px stroke to 2px would silently break the icon grid.
 - Round caps and joins everywhere.
 
 ## 4. Geometry and layout
