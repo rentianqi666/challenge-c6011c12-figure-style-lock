@@ -118,13 +118,15 @@ use, bind them explicitly in the spec:
 {"id": "n3", "label": "T cell", "asset": "T cell", "role": "success"}
 ```
 
-- `asset` accepts the asset's name, its `asset_id` or its registered symbol id;
+- `asset` accepts the asset's name, its `asset_id`, its registered symbol id or its
+  file name / stem; a reference that matches several assets is refused with a
+  `limitations` entry instead of being guessed;
 - the node **label is never matched to asset names** — if you want the asset,
   write `asset`; a node without it is drawn exactly as before;
 - an asset is never re-coloured: SVG assets are embedded as
   `<symbol id="case-asset-…">` (geometry preserved, ids prefixed), raster assets
   as a data-URI `<image>`, and both are referenced with `<use>`;
-- an asset that is missing or unusable keeps the node's library symbol and adds
+- an asset that is missing, ambiguous or unusable keeps the node's library symbol and adds
   a `limitations` entry — it is never reported as used;
 - `asset-map.json` reads usage back from the final SVG: `case_assets[].status`
   is `verified` or `declared-unused`; each case-asset mapping records the file,

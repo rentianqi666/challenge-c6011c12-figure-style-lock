@@ -117,9 +117,15 @@ def load_registry(brief: dict, input_dir: Path) -> dict:
     registry: dict = {}
     for index, asset in enumerate(brief.get("assets", []) or [], 1):
         name = asset.get("name") or asset.get("id") or ("asset-%d" % index)
-        key = "asset-" + slug(name)
+        declared_id = asset.get("asset_id") or asset.get("assetId") or asset.get("id") or None
+        key = "asset-" + slug(declared_id or name)
+        if key in registry:
+            # two assets with the same name/id must stay two records so a
+            # reference to that name is reported as ambiguous, not guessed
+            key = "%s-%d" % (key, index)
         record = {
             "asset_id": key,
+            "declared_id": str(declared_id) if declared_id else None,
             "name": str(name),
             "declared_path": asset.get("value"),
             "source_path": None,
@@ -135,6 +141,7 @@ def load_registry(brief: dict, input_dir: Path) -> dict:
             data = candidate.read_bytes()
             suffix = candidate.suffix.lower()
             record["source_path"] = str(candidate)
+            record["file_name"] = candidate.name
             record["sha256"] = hashlib.sha256(data).hexdigest()
             if suffix == ".svg":
                 try:
@@ -164,19 +171,48 @@ def public_record(record: dict) -> dict:
     return {key: value for key, value in record.items() if key not in PRIVATE_FIELDS}
 
 
-def find_asset(registry: dict, value):
-    """Resolve an explicit asset reference (name, asset_id or symbol id)."""
+def _asset_tokens(record: dict, key: str) -> set:
+    tokens = {
+        normalise_name(record.get("name")),
+        normalise_name(record.get("asset_id")),
+        normalise_name(record.get("declared_id")),
+        normalise_name(key),
+        normalise_name(record.get("symbol_id")),
+    }
+    source = record.get("source_path")
+    if source:
+        tokens.add(normalise_name(Path(source).name))
+        tokens.add(normalise_name(Path(source).stem))
+    tokens.discard("")
+    return tokens
+
+
+def find_assets(registry: dict, value) -> list:
+    """All records an explicit asset reference matches.
+
+    A reference may be the asset name, the case's asset_id, the registered
+    symbol id, or the asset's file name / stem. Returning every match lets the
+    caller refuse an ambiguous reference instead of silently picking one.
+    """
     if not value or not registry:
-        return None
-    wanted = normalise_name(value)
+        return []
+    wanted = {
+        normalise_name(value),
+        normalise_name(Path(str(value)).name),
+        normalise_name(Path(str(value)).stem),
+    }
+    wanted.discard("")
+    matches = []
     for key, record in registry.items():
-        if wanted in (
-            normalise_name(record.get("name")),
-            normalise_name(record.get("asset_id")),
-            normalise_name(key),
-        ) or value == record.get("symbol_id"):
-            return record
-    return None
+        if wanted & _asset_tokens(record, key):
+            matches.append(record)
+    return matches
+
+
+def find_asset(registry: dict, value):
+    """The single matching record, or None when missing or ambiguous."""
+    matches = find_assets(registry, value)
+    return matches[0] if len(matches) == 1 else None
 
 
 def symbol_def(record: dict) -> str:

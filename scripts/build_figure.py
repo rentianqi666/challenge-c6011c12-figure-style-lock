@@ -106,11 +106,18 @@ def build(spec: dict, tokens: dict, symbols_svg: Path, asset_registry: dict | No
         for key in ("asset", "asset_id"):
             if not node.get(key):
                 continue
-            record = assets.find_asset(asset_registry or {}, node.get(key))
+            matches = assets.find_assets(asset_registry or {}, node.get(key))
             where = node.get("label") or node.get("id") or "node"
-            if record is None:
+            if not matches:
                 asset_warnings.append("asset %r requested by %r is not declared by the case" % (node.get(key), where))
                 return None
+            if len(matches) > 1:
+                asset_warnings.append(
+                    "asset %r requested by %r is ambiguous (%d matches: %s); keeping the node's library symbol"
+                    % (node.get(key), where, len(matches), ", ".join(str(item.get("name")) for item in matches))
+                )
+                return None
+            record = matches[0]
             if record.get("status") != "ready":
                 asset_warnings.append("asset %r requested by %r is not usable (%s)" % (node.get(key), where, record.get("status")))
                 return None
