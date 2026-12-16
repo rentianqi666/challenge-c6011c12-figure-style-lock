@@ -30,8 +30,8 @@
                 "id": {"type": "string"},
                 "label": {"type": "string"},
                 "sublabel": {"type": "string"},
-                "asset": {"type": "string", "description": "Name or asset_id of a case-provided asset; wins over symbol."},
-                "symbol": {"type": "string", "description": "An id from symbols/index.json (or case-asset-<id>)."},
+                "asset": {"type": "string", "description": "Explicit case asset to draw (name or asset_id). Only this field binds a case asset."},
+                "symbol": {"type": "string", "description": "An id from symbols/index.json."},
                 "role": {"type": "string", "enum": ["primary", "secondary", "accent", "success", "info", "neutral"]},
                 "x": {"type": "number", "description": "Canvas x of the node centre; enables manual layout."},
                 "y": {"type": "number"}

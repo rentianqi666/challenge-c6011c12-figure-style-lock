@@ -2,11 +2,13 @@
 """emit_result.py - write the result.json the platform reads.
 
 The platform requires `case_id` plus every field the case's `output_contract`
-declares. This module builds a complete default result, then fills each
-required field from the artefact list instead of inventing a value. A field it
-cannot fill is written as null and listed in `unresolved`, so the checker (and
-a human) sees the gap. The same contract report is recorded in
-`contract_report` so a reviewer can see exactly which paths were checked.
+declares. This script builds a complete default result and then, for each
+required field the contract names, fills it from the artefact list instead of
+inventing a value. A required field it cannot fill is written as null and
+reported in `unresolved`, so the checker (and a human) sees the gap.
+
+    python3 scripts/emit_result.py --case-id demo --figures work/figures.json \
+        --output output --tokens style/tokens.json --checks work/checks.json
 """
 
 from __future__ import annotations
@@ -17,7 +19,6 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import contract as contract_module  # noqa: E402
 import pgstyle  # noqa: E402
 
 GENERIC_FILLERS = {
@@ -27,7 +28,6 @@ GENERIC_FILLERS = {
     "artifacts": lambda ctx: ctx["artifacts"],
     "files": lambda ctx: ctx["artifacts"],
     "assets": lambda ctx: ctx["assets"],
-    "case_assets": lambda ctx: ctx["case_assets"],
     "asset_map": lambda ctx: "asset-map.json",
     "asset_mapping": lambda ctx: ctx["assets"],
     "style": lambda ctx: "style.json",
@@ -35,6 +35,18 @@ GENERIC_FILLERS = {
     "case_id": lambda ctx: ctx["case_id"],
     "status": lambda ctx: ctx["status"],
 }
+
+
+def required_fields(contract) -> list[str]:
+    if not isinstance(contract, dict):
+        return []
+    for key in ("required_fields", "required", "fields", "must_have"):
+        value = contract.get(key)
+        if isinstance(value, list):
+            return [str(item) for item in value]
+        if isinstance(value, dict):
+            return [str(item) for item in value]
+    return []
 
 
 def build_result(
@@ -47,8 +59,6 @@ def build_result(
     limitations: list[str],
     contract: dict | None = None,
     extra: dict | None = None,
-    contract_report: dict | None = None,
-    case_assets: list[dict] | None = None,
 ) -> dict:
     artifacts = []
     for figure in figures:
@@ -57,30 +67,17 @@ def build_result(
                 artifacts.append(figure[key])
     artifacts += ["style.json", "asset-map.json", "result.json"]
 
-    report = contract_report or {
-        "contract_found": bool(contract),
-        "required_paths": contract_module.required_paths(contract or {}),
-        "missing": [],
-        "type_errors": [],
-        "unsafe_paths": [],
-        "missing_artifacts": [],
-    }
-
     result = {
-        "schema_version": "pgstyle/result@2",
+        "schema_version": "pgstyle/result@1",
         "case_id": case_id,
         "status": status,
         "summary": "%d figure(s) emitted with one locked style; %d asset mapping(s) recorded."
         % (len(figures), len(assets)),
         "figures": figures,
         "assets": assets,
-        "case_assets": case_assets or [],
-        "asset_map": "asset-map.json",
         "style": "style.json",
-        "style_config": "style.json",
         "style_digest": pgstyle.tokens_digest(tokens),
         "checks": "checks.json",
-        "contract_report": report,
         "artifacts": sorted(set(artifacts)),
         "limitations": list(limitations),
         "unresolved": [],
@@ -89,16 +86,11 @@ def build_result(
     context = {
         "figures": figures,
         "assets": assets,
-        "case_assets": case_assets or [],
         "artifacts": sorted(set(artifacts)),
         "case_id": case_id,
         "status": status,
     }
-    for field in contract_module.required_paths(contract or {}):
-        if "." in field or "[" in field:
-            # nested paths are validated by the checker; the structures above
-            # already carry svg/png/figure_id on every figure entry
-            continue
+    for field in required_fields(contract):
         if field in result:
             continue
         filler = GENERIC_FILLERS.get(field.lower())
@@ -117,8 +109,6 @@ def build_result(
         result["violations"] = [item.get("code") for item in checks.get("violations", [])]
         if not result["violations"]:
             result.pop("violations", None)
-        if checks.get("warnings"):
-            result["warnings"] = checks["warnings"]
     return result
 
 
@@ -130,20 +120,20 @@ def main(argv=None) -> int:
     parser.add_argument("--tokens", default=None)
     parser.add_argument("--checks", default=None)
     parser.add_argument("--contract", default=None, help="case.json (for the output contract)")
-    parser.add_argument("--status", default="partial")
+    parser.add_argument("--status", default="success")
     args = parser.parse_args(argv)
 
     tokens = pgstyle.load_tokens(args.tokens)
     figures = json.loads(Path(args.figures).read_text(encoding="utf-8-sig"))
     checks = json.loads(Path(args.checks).read_text(encoding="utf-8-sig")) if args.checks and Path(args.checks).is_file() else None
-    contract_data = {}
+    contract = {}
     if args.contract and Path(args.contract).is_file():
         case = json.loads(Path(args.contract).read_text(encoding="utf-8-sig"))
-        contract_data = contract_module.find_contract(case)
-    report = None
-    if checks:
-        report = (checks.get("checks", {}).get("contract", {}) or {}).get("contract_report")
-    result = build_result(args.case_id, figures, [], tokens, checks, args.status, [], contract_data, contract_report=report)
+        for key in ("output_contract", "outputContract", "contract"):
+            if isinstance(case.get(key), dict):
+                contract = case[key]
+                break
+    result = build_result(args.case_id, figures, [], tokens, checks, args.status, [], contract)
     out = Path(args.output) / "result.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")

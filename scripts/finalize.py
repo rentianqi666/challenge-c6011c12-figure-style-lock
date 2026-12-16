@@ -53,7 +53,6 @@ def main(argv=None) -> int:
     parser.add_argument("--case", default=None)
     parser.add_argument("--tokens", default=None)
     parser.add_argument("--scale", type=float, default=2.0)
-    parser.add_argument("--all", action="store_true", help="process every SVG under --output, not only the manifest figures")
     args = parser.parse_args(argv)
 
     tokens = pgstyle.load_tokens(args.tokens)
@@ -62,18 +61,7 @@ def main(argv=None) -> int:
     work.mkdir(parents=True, exist_ok=True)
     output.mkdir(parents=True, exist_ok=True)
 
-    result_before = load_json(output / "result.json", None)
-    manifest_svgs = []
-    if isinstance(result_before, dict) and isinstance(result_before.get("figures"), list):
-        for figure in result_before["figures"]:
-            if isinstance(figure, dict) and isinstance(figure.get("svg"), str):
-                manifest_svgs.append(output / figure["svg"])
-    if manifest_svgs and not args.all:
-        # only the figures the manifest names: an icon / resource / nested asset
-        # that happens to live in the output directory is not a finished figure
-        svgs = sorted({path for path in manifest_svgs if path.is_file()})
-    else:
-        svgs = sorted(output.rglob("*.svg"))
+    svgs = sorted(output.rglob("*.svg"))
     reports = []
     for svg in svgs:
         relative = svg.relative_to(output)
@@ -157,7 +145,6 @@ def main(argv=None) -> int:
         "status": "ok" if all("error" not in item for item in reports) else "partial",
         "output": str(output),
         "svg_count": len(svgs),
-        "selection": "manifest" if (manifest_svgs and not args.all) else "all-svg",
         "figures": reports,
     }
     (work / "finalize.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")

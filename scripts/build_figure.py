@@ -70,7 +70,7 @@ def symbol_defs(symbols_svg: Path, wanted: set[str]) -> str:
     return "\n".join(out)
 
 
-def build(spec: dict, tokens: dict, symbols_svg: Path, assets_registry: dict | None = None) -> tuple[str, dict]:
+def build(spec: dict, tokens: dict, symbols_svg: Path, asset_registry: dict | None = None) -> tuple[str, dict]:
     canvas = tokens["canvas"]
     width = float(spec.get("width") or canvas["width"])
     height = float(spec.get("height") or canvas["height"])
@@ -97,40 +97,42 @@ def build(spec: dict, tokens: dict, symbols_svg: Path, assets_registry: dict | N
 
     used_symbols: set[str] = set()
     used_assets: dict = {}
+    asset_warnings: list[str] = []
 
-    def resolve_symbol(node) -> tuple[str | None, dict | None]:
-        """A node resolves to a case asset first, then to its own symbol, then
-        to a library symbol matched by its label. Case assets win because the
-        task asks for the given assets to be used."""
-        for candidate in (node.get("asset"), node.get("asset_id"), node.get("asset_name")):
-            if candidate and assets_registry:
-                record = assets.find_asset(assets_registry, candidate)
-                if record and record.get("status") == "ready":
-                    return record["symbol_id"], record
-        if node.get("symbol"):
-            return node["symbol"], None
-        if assets_registry:
-            record = assets.find_asset(assets_registry, node.get("label", ""))
-            if record and record.get("status") == "ready":
-                return record["symbol_id"], record
-        return None, None
+    def explicit_asset(node):
+        """Only an explicit `asset` / `asset_id` binds a case asset. The node
+        label is never matched against asset names: that would let an
+        unrelated reference image be drawn as an icon."""
+        for key in ("asset", "asset_id"):
+            if not node.get(key):
+                continue
+            record = assets.find_asset(asset_registry or {}, node.get(key))
+            where = node.get("label") or node.get("id") or "node"
+            if record is None:
+                asset_warnings.append("asset %r requested by %r is not declared by the case" % (node.get(key), where))
+                return None
+            if record.get("status") != "ready":
+                asset_warnings.append("asset %r requested by %r is not usable (%s)" % (node.get(key), where, record.get("status")))
+                return None
+            return record
+        return None
 
     panels = spec.get("panels") or [{"id": "A", "nodes": [], "edges": []}]
     for panel in panels:
         for node in panel.get("nodes", []):
-            symbol, record = resolve_symbol(node)
-            node["_resolved_symbol"] = symbol
-            if symbol:
-                used_symbols.add(symbol)
+            record = explicit_asset(node)
+            node["_resolved_symbol"] = record["symbol_id"] if record else node.get("symbol")
+            if node["_resolved_symbol"]:
+                used_symbols.add(node["_resolved_symbol"])
             if record is not None:
-                used_assets[symbol] = record
+                used_assets[record["symbol_id"]] = record
     for item in spec.get("legend", []):
-        symbol, record = resolve_symbol(item)
-        item["_resolved_symbol"] = symbol
-        if symbol:
-            used_symbols.add(symbol)
+        record = explicit_asset(item)
+        item["_resolved_symbol"] = record["symbol_id"] if record else item.get("symbol")
+        if item["_resolved_symbol"]:
+            used_symbols.add(item["_resolved_symbol"])
         if record is not None:
-            used_assets[symbol] = record
+            used_assets[record["symbol_id"]] = record
 
     body: list[str] = []
     cursor_y = margin
@@ -194,11 +196,17 @@ def build(spec: dict, tokens: dict, symbols_svg: Path, assets_registry: dict | N
             )
             symbol = node.get("_resolved_symbol")
             if symbol:
-                body.append(
-                    '<use id="use-%s-%s" data-symbol="%s" href="#%s" x="%.2f" y="%.2f" width="%g" height="%g" color="%s"/>'
-                    % (pgstyle.escape_text(symbol), pgstyle.escape_text(node.get("id", column)), pgstyle.escape_text(symbol),
-                       symbol, cx - icon / 2, cy - box_height / 2 + 14, icon, icon, accent)
-                )
+                if symbol.startswith("case-asset-"):
+                    body.append(
+                        '<use id="use-%s-%s" href="#%s" x="%.2f" y="%.2f" width="%g" height="%g" color="%s"/>'
+                        % (symbol, pgstyle.escape_text(node.get("id", column)), symbol,
+                           cx - icon / 2, cy - box_height / 2 + 14, icon, icon, accent)
+                    )
+                else:
+                    body.append(
+                        '<use href="#%s" x="%.2f" y="%.2f" width="%g" height="%g" color="%s"/>'
+                        % (symbol, cx - icon / 2, cy - box_height / 2 + 14, icon, icon, accent)
+                    )
             label_lines = wrap_text(node.get("label", ""), 18)
             label_top = cy - box_height / 2 + icon + 18 + sizes["label"]
             body.append(lines_at(cx, label_top, label_lines, sizes["label"], palette["ink"], 700))
@@ -244,11 +252,13 @@ def build(spec: dict, tokens: dict, symbols_svg: Path, assets_registry: dict | N
             color = palette.get(role, palette["neutral"])
             legend_symbol = item.get("_resolved_symbol")
             if legend_symbol:
-                body.append(
-                    '<use id="use-%s-legend-%d" data-symbol="%s" href="#%s" x="%.2f" y="%.2f" width="26" height="26" color="%s"/>'
-                    % (pgstyle.escape_text(legend_symbol), len(body), pgstyle.escape_text(legend_symbol),
-                       legend_symbol, cursor, legend_top - 20, color)
-                )
+                if legend_symbol.startswith("case-asset-"):
+                    body.append(
+                        '<use id="use-%s-legend-%d" href="#%s" x="%.2f" y="%.2f" width="26" height="26" color="%s"/>'
+                        % (legend_symbol, len(body), legend_symbol, cursor, legend_top - 20, color)
+                    )
+                else:
+                    body.append('<use href="#%s" x="%.2f" y="%.2f" width="26" height="26" color="%s"/>' % (legend_symbol, cursor, legend_top - 20, color))
             body.append(txt(cursor + 34, legend_top - 1, item.get("label", ""), sizes["label"], palette["ink"]))
             cursor += 34 + max(90.0, len(str(item.get("label", ""))) * sizes["label"] * 0.62) + 28
 
@@ -267,8 +277,11 @@ def build(spec: dict, tokens: dict, symbols_svg: Path, assets_registry: dict | N
         )
         body.append(txt(bar_left + float(scale_bar.get("length", 120)), bar_y - 8, scale_bar.get("label", ""), sizes["caption"], palette["ink"], 400, "end"))
 
-    library_defs = symbol_defs(symbols_svg, {symbol for symbol in used_symbols if symbol.startswith("sym-")})
-    asset_defs = assets.defs_for(used_assets.values())
+    defs = symbol_defs(symbols_svg, used_symbols)
+    if used_assets:
+        asset_markup = assets.defs_for(used_assets.values())
+        if asset_markup:
+            defs = "\n".join(part for part in (defs, asset_markup) if part)
     svg = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
@@ -278,7 +291,7 @@ def build(spec: dict, tokens: dict, symbols_svg: Path, assets_registry: dict | N
     ) % (
         width, height, width, height,
         pgstyle.escape_text(spec.get("title") or spec.get("figure_id", "figure")),
-        "\n".join(item for item in (library_defs, asset_defs) if item),
+        defs,
         "\n".join(body),
     )
     # Run the builder's own output through the same style pass the restyler
@@ -294,29 +307,28 @@ def build(spec: dict, tokens: dict, symbols_svg: Path, assets_registry: dict | N
             for panel in panels
         ],
         "node_count": sum(len(panel.get("nodes", [])) for panel in panels),
-        "symbols": sorted(used_symbols),
-        "assets": [
-            {
-                "symbol_id": symbol,
-                "asset_id": record.get("asset_id"),
-                "name": record.get("name"),
-                "kind": record.get("kind"),
-                "source_path": record.get("source_path"),
-                "sha256": record.get("sha256"),
-                "status": record.get("status"),
-            }
-            for symbol, record in sorted(used_assets.items())
-        ],
         "nodes": [
             {
                 "node_id": node.get("id"),
                 "label": node.get("label"),
                 "symbol": node.get("_resolved_symbol"),
-                "role": node.get("role"),
             }
             for panel in panels
             for node in panel.get("nodes", [])
         ],
+        "symbols": sorted(used_symbols),
+        "case_assets": [
+            {
+                "asset_id": record.get("asset_id"),
+                "name": record.get("name"),
+                "symbol_id": symbol_id,
+                "kind": record.get("kind"),
+                "source_path": record.get("source_path"),
+                "sha256": record.get("sha256"),
+            }
+            for symbol_id, record in sorted(used_assets.items())
+        ],
+        "asset_warnings": asset_warnings,
         "source": "built",
     }
     return svg, manifest

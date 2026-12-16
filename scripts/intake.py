@@ -158,7 +158,6 @@ def main(argv=None) -> int:
                         assets.append(
                             {
                                 "name": value.get("name") or value.get("id") or basename(candidate),
-                                "asset_id": value.get("asset_id") or value.get("assetId") or value.get("id"),
                                 "json_path": candidate_path,
                                 "value": candidate,
                                 "resolved": resolve(candidate, input_dir),

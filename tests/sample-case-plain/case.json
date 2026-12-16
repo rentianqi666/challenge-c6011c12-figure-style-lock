@@ -1,0 +1,10 @@
+{
+  "case_id": "sample-series-03",
+  "title": "No-asset control case (symbol-library only)",
+  "figures": [
+    {"figure_id": "fig-03", "spec": "specs/fig-03.json"}
+  ],
+  "output_contract": {
+    "required_fields": ["case_id", "figures"]
+  }
+}

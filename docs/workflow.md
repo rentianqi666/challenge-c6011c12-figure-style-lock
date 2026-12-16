@@ -13,34 +13,27 @@ matters. This document spells them out in the order the agent has to take them.
  [2] intake.py            brief.json: figures, assets, style, contract, unresolved
         |
         v
- [3] extract_style.py     explicit rules / reference image -> tokens override + provenance
- [3b] assets.py           case assets -> embeddable symbols (svg) or data-URI image (raster)
+ [3] per figure: which path?
+        |                        \
+   has SVG                  has only a description
+        |                        \
+   restyle (keep geometry)   build from a spec
+        |                        /
+        v                       v
+ [4] render_png.py       SVG -> PNG (six backends)
         |
         v
- [4] per figure: which path?
-        |                        \                         \
-   has SVG                  has only a description     has only a raster
-        |                        \                         \
-   restyle (keep geometry)   build from a spec       wrap_raster (embed, no redraw)
-        |                        /                         /
-        v                       v                         v
- [5] render_png.py       SVG -> PNG (six backends)
+ [5] asset-map.json + style.json
         |
         v
- [6] asset-map.json + style.json   (read back from the finished SVG)
+ [6] result.json (case_id + contract fields, nulls listed, nothing invented)
         |
         v
- [7] result.json (case_id + contract fields + contract_report)
+ [7] check_outputs.py  --violations--> fix the token/spec, re-run
         |
         v
- [8] check_outputs.py  --violations--> fix the token/spec/case style, re-run
-        |
-        v
- [9] status = success / partial / failed, decided by the evidence
+ [8] hand in: success / partial / failed, with limitations
 ```
-
-Exit codes of `pipeline.py`: **0** success, **4** partial, **2** failed, **1**
-checker failed, **3** a restyle changed the content signature.
 
 ## Step 1 - read the task first
 
@@ -52,7 +45,7 @@ Record three things before running anything:
 
 - the **deliverable list** (file names, formats, one folder?);
 - the **preservation list** (node counts, panel order, labels, arrows);
-- the **style source** (explicit rules, reference image, or defaults).
+- the **style source** (explicit rules, or the existing figures, or defaults).
 
 ## Step 2 - normalise an unfamiliar case
 
@@ -63,83 +56,70 @@ python3 scripts/intake.py --input /input --work /app/work
 `brief.json` is deliberately verbose: it keeps the JSON path of every value it
 found, so a wrong guess is easy to trace. `unresolved` is the to-do list.
 
-## Step 3 - style and assets
+If the case JSON nests its figures somewhere unusual, add the case-specific
+reading to `docs/case-schema.md` as a worked example - future runs of the same
+case family then go through intake unchanged.
 
-```bash
-python3 scripts/extract_style.py --case /input/case.json --input /input --work /app/work
-```
+## Step 3 - pick the path per figure
 
-- **explicit rules** in the case win: palette values, font family, stroke width;
-- **a reference SVG** gives its most frequent chromatic colours, its most
-  common font-family and its most common stroke-width;
-- a **reference raster** gives dominant colours only (fonts cannot be measured
-  from pixels);
-- every changed value is written to `work/style.override.json` with source,
-  method and confidence, and later to `style.json.override`.
-
-`assets.py` registers every declared asset. SVG assets become a `<symbol>`
-whose id is `case-asset-<id>` (their ids are prefixed to avoid collisions);
-raster assets become a symbol wrapping a data-URI `<image>`. A declared asset
-whose file cannot be read stays `unresolved` and is reported as a warning — it
-is never silently replaced by a library icon.
-
-## Step 4 - pick the path per figure
+Three cases, three answers:
 
 | What the case gives | Path | Why |
 | --- | --- | --- |
 | an SVG of the figure | `restyle_svg.py` | geometry survives, so the science cannot drift |
-| text/prose describing the figure | `build_figure.py` from a spec | the spec restates the content from the case |
-| a raster image only | `wrap_raster.py` | the pixels stay; margins/title/caption are unified |
+| text/prose describing the figure | `build_figure.py` from a spec | there is nothing to preserve but the content, which the spec restates |
+| a raster image only | see SKILL.md "Raster inputs" | tracing by eye is the one thing worse than saying you cannot |
 
-**Never restyle a figure by rewriting its paths.** The audit compares texts,
-ids, every geometry attribute, text positions and the root layout. If
-`content_preserved` is false the figure is not accepted: inspect
-`work/reports/<figure>.restyle.json` and list the component that changed.
-Preserved gradients / patterns / masks / images set
-`manual_review_required: true` — they are kept untouched, never flattened.
+**Never restyle a figure by rewriting its paths.** If the restyler reports
+`content_preserved: false`, the file uses a construct the style pass cannot
+carry (a `foreignObject`, a pattern fill, an embedded image). Keep that
+construct, style around it, and note it in `limitations`.
 
-## Step 5 - render previews
+## Step 4 - render previews
 
 The PNG is a rendering of the same SVG, never a second drawing. That is why the
 preview cannot disagree with the vector output. Backend order and the fallback's
 limits are in `scripts/render_png.py` and in SKILL.md "Limits".
 
-## Step 6 - the two reusable artefacts
+## Step 5 - the two reusable artefacts
 
 `asset-map.json` answers "which icon is this object, and in which colour".
-Every row comes from a real `<use>` reference; a declared case asset that no
-figure uses is `declared-unused`. `style.json` answers "what does the series
-look like", with the provenance of every override.
+`style.json` answers "what does the series look like". A next case reuses both;
+a human reviewer uses them to check that two figures agree.
 
-## Step 7 - the result
+Both are generated. Edit the map only to correct a mapping, then re-run: the
+figures read the same map, so the correction propagates.
+
+## Step 6 - the result
 
 `result.json` is what the platform reads. `case_id` is mandatory, and so is
-every path in the case's `output_contract` — nested paths and declared types
-included. `contract_report` records what was checked: required paths, missing
-paths, type errors, unsafe paths and missing artefacts. Fields that cannot be
-filled are `null` and listed in `unresolved`; they are never guessed.
+every field named by the case's `output_contract`. Fields this skill does not
+recognise are written as `null` and listed in `unresolved`; they are never
+guessed, and `status` is never `success` while the list is non-empty.
 
-## Step 8 - the gate
+## Step 7 - the gate
+
+Before the gate, run `finalize.py`. It applies the style pass to every `*.svg`
+in the output directory (hand-authored figures included), renders the PNG next
+to each, and adds missing figures to `result.json`. It is idempotent: on output
+the pipeline already produced it changes nothing.
 
 ```bash
 python3 scripts/finalize.py --output /app/output --work /app/work --case /input/case.json
+```
+
+```bash
 python3 scripts/check_outputs.py --output /app/output --case /input/case.json \
     --report /app/work/checks.json
 ```
 
-`finalize.py` only touches the figures `result.json` lists — an icon or resource
-that happens to live in the output directory is left alone (`--all` overrides
-that deliberately).
-
 Exit 0 only. Every violation names the file and the rule; fix the input, not the
 output.
 
-## Step 9 - close honestly
+## Step 8 - close honestly
 
-- `success`: every figure produced with an SVG and a PNG, checks pass, no
-  contract gap, nothing unresolved.
-- `partial`: some figures produced, or a check/contract gap; the rest listed
-  with the reason.
+- `success`: every figure produced, checks pass, nothing unresolved.
+- `partial`: some figures produced; the rest listed with the reason.
 - `failed`: nothing usable produced; the reason is in `limitations`.
 
 A `partial` with an accurate reason scores better than a `success` that hides a

@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""assets.py - register the case-provided assets and embed them in figures.
+"""assets.py - register the case-provided assets as embeddable SVG symbols.
 
-The case may ship the icons / pictures that the figures are supposed to use.
-Recording their path in `asset-map.json` is not using them: the figure has to
-render the asset. This module turns every usable case asset into an SVG symbol
-with a stable id, so the builder can `<use>` it exactly like a library icon and
-the asset map can be read back from the finished SVG.
+The case may ship icons or pictures that a figure is supposed to use. This
+module turns each usable asset into a symbol with a stable id so the builder
+can reference it with `<use>` and the asset map can be read back from the
+finished SVG.
 
-SVG assets keep their own geometry and colours (ids are prefixed to avoid
-collisions). Raster assets are embedded as a data-URI `<image>` inside the
-symbol; they are not vectorised, and the asset map records that.
+Only an explicit `"asset": "<name or asset_id>"` on a spec node uses an asset;
+nothing is matched from a node's label. An asset is never re-coloured: its
+geometry and colours are content, so they are embedded as they are. Raster
+assets stay raster (data-URI `<image>` inside the symbol); they are not
+vectorised.
 """
 
 from __future__ import annotations
@@ -19,8 +20,6 @@ import hashlib
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
-
-import pgstyle
 
 MIME = {
     ".png": "image/png",
@@ -89,52 +88,41 @@ def svg_payload(text: str, prefix: str) -> tuple[str, str]:
             match = re.match(r"^\s*(-?[\d.]+)", str(value or ""))
             return match.group(1) if match else default
 
-        width = number(root.get("width"), "24")
-        height = number(root.get("height"), "24")
-        view = "0 0 %s %s" % (width, height)
-    children = []
-    for child in list(root):
-        children.append(ET.tostring(child, encoding="unicode"))
+        view = "0 0 %s %s" % (number(root.get("width"), "24"), number(root.get("height"), "24"))
+    children = [ET.tostring(child, encoding="unicode") for child in list(root)]
     return view, _prefix_ids("\n".join(children), prefix)
 
 
-def load_registry(brief: dict, input_dir: Path, case: dict | None = None) -> dict:
-    """Build {asset_key: record} for every asset the case declares.
+def _trusted_path(value, input_dir: Path):
+    """Resolve an asset path only inside the case input directory."""
+    if not value:
+        return None
+    base = input_dir.resolve()
+    candidate = Path(value)
+    if not candidate.is_absolute():
+        candidate = input_dir / value
+    try:
+        resolved = candidate.resolve()
+    except Exception:
+        return None
+    try:
+        resolved.relative_to(base)
+    except ValueError:
+        return None
+    return resolved if resolved.is_file() else None
 
-    ``brief["assets"]`` is produced by intake.py; when intake missed an entry
-    the case dict is also scanned for asset-shaped records (asset_id / file).
-    """
-    declared = list(brief.get("assets", []) or [])
-    if not declared and isinstance(case, dict):
-        for key in ("assets", "materials", "resources"):
-            value = case.get(key)
-            if isinstance(value, list):
-                for item in value:
-                    if isinstance(item, dict) and (
-                        item.get("file") or item.get("path") or item.get("svg") or item.get("image")
-                    ):
-                        declared.append(
-                            {
-                                "name": item.get("name") or item.get("id") or item.get("asset_id"),
-                                "asset_id": item.get("asset_id") or item.get("id"),
-                                "value": item.get("file") or item.get("path") or item.get("svg") or item.get("image"),
-                            }
-                        )
-                if declared:
-                    break
 
+def load_registry(brief: dict, input_dir: Path) -> dict:
+    """Build {asset_key: record} from the assets intake recorded in brief.json."""
     registry: dict = {}
-    for index, asset in enumerate(declared, 1):
-        name = asset.get("name") or asset.get("id") or asset.get("asset_id") or ("asset-%d" % index)
-        raw_id = asset.get("asset_id") or asset.get("id") or name
-        key = "asset-" + slug(raw_id)
-        path_value = asset.get("resolved") or asset.get("value") or asset.get("path")
+    for index, asset in enumerate(brief.get("assets", []) or [], 1):
+        name = asset.get("name") or asset.get("id") or ("asset-%d" % index)
+        key = "asset-" + slug(name)
         record = {
             "asset_id": key,
             "name": str(name),
-            "declared_path": str(path_value) if path_value else None,
+            "declared_path": asset.get("value"),
             "source_path": None,
-            "declared": True,
             "kind": None,
             "sha256": None,
             "mime": None,
@@ -142,12 +130,8 @@ def load_registry(brief: dict, input_dir: Path, case: dict | None = None) -> dic
             "view_box": None,
             "status": "unresolved",
         }
-        candidate = Path(path_value) if path_value else None
-        if candidate is not None and not candidate.is_file():
-            relative = input_dir / path_value
-            if relative.is_file():
-                candidate = relative
-        if candidate is not None and candidate.is_file():
+        candidate = _trusted_path(asset.get("resolved") or asset.get("value"), input_dir)
+        if candidate is not None:
             data = candidate.read_bytes()
             suffix = candidate.suffix.lower()
             record["source_path"] = str(candidate)
@@ -167,10 +151,7 @@ def load_registry(brief: dict, input_dir: Path, case: dict | None = None) -> dic
                 record["kind"] = "raster"
                 record["mime"] = MIME[suffix]
                 record["view_box"] = "0 0 %d %d" % (width, height)
-                record["_data_uri"] = "data:%s;base64,%s" % (
-                    record["mime"],
-                    base64.b64encode(data).decode("ascii"),
-                )
+                record["_data_uri"] = "data:%s;base64,%s" % (record["mime"], base64.b64encode(data).decode("ascii"))
                 record["status"] = "ready"
             else:
                 record["kind"] = suffix.lstrip(".") or "unknown"
@@ -183,20 +164,33 @@ def public_record(record: dict) -> dict:
     return {key: value for key, value in record.items() if key not in PRIVATE_FIELDS}
 
 
+def find_asset(registry: dict, value):
+    """Resolve an explicit asset reference (name, asset_id or symbol id)."""
+    if not value or not registry:
+        return None
+    wanted = normalise_name(value)
+    for key, record in registry.items():
+        if wanted in (
+            normalise_name(record.get("name")),
+            normalise_name(record.get("asset_id")),
+            normalise_name(key),
+        ) or value == record.get("symbol_id"):
+            return record
+    return None
+
+
 def symbol_def(record: dict) -> str:
     """SVG `<symbol>` markup for one ready asset."""
     if record.get("status") != "ready":
         return ""
-    symbol_id = record["symbol_id"]
     view = record.get("view_box") or "0 0 24 24"
     if record.get("kind") == "svg":
         inner = record.get("_inner", "")
     else:
-        inner = (
-            '<image x="0" y="0" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" href="%s"/>'
-            % record.get("_data_uri", "")
+        inner = '<image x="0" y="0" width="100%%" height="100%%" preserveAspectRatio="xMidYMid meet" href="%s"/>' % record.get(
+            "_data_uri", ""
         )
-    return '<symbol id="%s" viewBox="%s">\n%s\n</symbol>' % (symbol_id, view, inner)
+    return '<symbol id="%s" viewBox="%s">\n%s\n</symbol>' % (record["symbol_id"], view, inner)
 
 
 def defs_for(records) -> str:
@@ -206,15 +200,3 @@ def defs_for(records) -> str:
         if markup:
             out.append(markup)
     return "\n".join(out)
-
-
-def find_asset(registry: dict, value: str):
-    """Resolve a name / asset_id / symbol id to a registry record."""
-    if not value:
-        return None
-    wanted = normalise_name(value)
-    for key, record in registry.items():
-        names = {normalise_name(record.get("name")), normalise_name(record.get("asset_id")), normalise_name(key)}
-        if wanted in names or value == record.get("symbol_id"):
-            return record
-    return None
